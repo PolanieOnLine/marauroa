@@ -55,6 +55,10 @@ public class SendCharacterListHandler implements DelayedEventHandler {
 		Map<String, RPObject> characters = cmd.getCharacters();
 		int clientid = cmd.getClientid();
 		Channel channel = cmd.getChannel();
+		if (characters == null || cmd.getException() != null) {
+			netMan.disconnectClient(channel);
+			return;
+		}
 		PlayerEntry entry = PlayerEntryContainer.getContainer().get(channel);
 
 		// entry is null if the player has timed out during an extremely very long turn overflow

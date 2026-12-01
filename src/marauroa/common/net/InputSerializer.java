@@ -23,6 +23,7 @@ import marauroa.common.TimeoutConf;
 public class InputSerializer {
 
 	private final InputStream in;
+	private final int maxByteArrayElements;
 	private int protocolVersion = NetConst.NETWORK_PROTOCOL_VERSION;
 
 
@@ -33,7 +34,22 @@ public class InputSerializer {
 	 *            the InputStream
 	 */
 	public InputSerializer(InputStream in) {
+		this(in, TimeoutConf.MAX_BYTE_ARRAY_ELEMENTS);
+	}
+
+	/**
+	 * Creates a serializer with a limit appropriate for its input source.
+	 * Network callers should use the default constructor.
+	 *
+	 * @param in input stream
+	 * @param maxByteArrayElements maximum bytes in a single length-prefixed field
+	 */
+	public InputSerializer(InputStream in, int maxByteArrayElements) {
+		if (maxByteArrayElements < 0) {
+			throw new IllegalArgumentException("Negative byte array limit");
+		}
 		this.in = in;
+		this.maxByteArrayElements = maxByteArrayElements;
 	}
 
 	/**
@@ -77,7 +93,7 @@ public class InputSerializer {
 	public byte[] readByteArray() throws IOException {
 		int size = readInt();
 
-		if (size > TimeoutConf.MAX_BYTE_ARRAY_ELEMENTS) {
+		if (size < 0 || size > maxByteArrayElements) {
 			throw new IOException("Illegal request of an array of " + size + " size");
 		}
 

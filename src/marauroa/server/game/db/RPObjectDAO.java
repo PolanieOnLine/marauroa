@@ -17,7 +17,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.Inflater;
@@ -25,6 +27,9 @@ import java.util.zip.InflaterInputStream;
 
 import marauroa.common.Log4J;
 import marauroa.common.game.DetailLevel;
+import marauroa.common.game.Definition;
+import marauroa.common.game.Definition.DefinitionClass;
+import marauroa.common.game.RPEvent;
 import marauroa.common.game.RPObject;
 import marauroa.common.net.InputSerializer;
 import marauroa.common.net.NetConst;
@@ -40,6 +45,8 @@ import marauroa.server.game.rp.RPObjectFactory;
  */
 public class RPObjectDAO {
 	private static final marauroa.common.Logger logger = Log4J.getLogger(RPObjectDAO.class);
+	/** Database saves can contain legacy fields larger than a network message. */
+	private static final int MAX_STORED_FIELD_BYTES = 4 * 1024 * 1024;
 
 	/** factory for creating object instances */
 	protected RPObjectFactory factory;
@@ -127,10 +134,19 @@ public class RPObjectDAO {
 
 	    ByteArrayInputStream inStream = new ByteArrayInputStream(content);
 	    InflaterInputStream szlib = new InflaterInputStream(inStream, new Inflater());
-	    InputSerializer inputSerializer = new InputSerializer(szlib);
+	    InputSerializer inputSerializer = new InputSerializer(szlib, MAX_STORED_FIELD_BYTES);
 	    inputSerializer.setProtocolVersion(protocolVersion);
 
 	    RPObject object = (RPObject) inputSerializer.readObject(new RPObject());
+		// Old saves may still contain UI events that are now marked transient.
+		List<RPEvent> storedEvents = new ArrayList<RPEvent>(object.events());
+		object.clearEvents();
+		for (RPEvent event : storedEvents) {
+			Definition definition = object.getRPClass().getDefinition(DefinitionClass.RPEVENT, event.getName());
+			if (definition == null || definition.isStorable()) {
+				object.addEvent(event);
+			}
+		}
 
 	    if (transform) {
 	    	object = factory.transform(object);
