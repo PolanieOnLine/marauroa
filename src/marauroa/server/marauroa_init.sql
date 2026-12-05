@@ -118,6 +118,14 @@ create index if not exists i_gameEvents_event_param1 ON gameEvents(event, param1
 create index if not exists i_gameEvents_source_timedate ON gameEvents(source, timedate);
 create index if not exists i_gameEvents_event_timedate ON gameEvents(event, timedate);
 
+create table if not exists gameEventSupportMessages
+  (
+  event_id integer not null,
+  message text not null,
+  PRIMARY KEY(event_id),
+  FOREIGN KEY(event_id) REFERENCES gameEvents(id) ON DELETE CASCADE
+  );
+
 
 create table if not exists loginseed
   (

@@ -85,6 +85,11 @@ public class UpdateScript {
 			transaction.execute("ALTER TABLE account DROP COLUMN (email);", null);
 		}
 
+		// Keep the indexed gameEvents preview unchanged; full support messages are additive.
+		transaction.execute("CREATE TABLE IF NOT EXISTS gameEventSupportMessages ("
+				+ "event_id INTEGER NOT NULL, message TEXT NOT NULL, PRIMARY KEY(event_id),"
+				+ " FOREIGN KEY(event_id) REFERENCES gameEvents(id) ON DELETE CASCADE);", null);
+
 		logger.info("Completed database update.");
 	}
 }

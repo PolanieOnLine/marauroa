@@ -86,6 +86,20 @@ public class GameEventDAO {
 		sqlParams.put("timedate", timestamp);
 
 		transaction.execute(query, sqlParams);
+		if (isSupportEvent(event)) {
+			// The legacy preview and full message belong to this same transaction.
+			int eventId = transaction.getLastInsertId("gameEvents", "id");
+			try (PreparedStatement stmt = transaction.prepareStatement(
+					"INSERT INTO gameEventSupportMessages(event_id, message) VALUES(?, ?)", null)) {
+				stmt.setInt(1, eventId);
+				stmt.setString(2, param2);
+				stmt.executeUpdate();
+			}
+		}
+	}
+
+	private boolean isSupportEvent(String event) {
+		return "support".equals(event) || "supportanswer".equals(event);
 	}
 
 	/**
@@ -98,10 +112,21 @@ public class GameEventDAO {
 	public void addGameEvents(DBTransaction transaction, List<GameEvent> gameEvents)  throws SQLException {
 		String query = "INSERT INTO gameEvents(source, event, timedate, param1, param2)"
 				+ " values(?, ?, ?, ?, ?);"; 
-			PreparedStatement stmt = transaction.prepareStatement(query, null);
+		try (PreparedStatement stmt = transaction.prepareStatement(query, null)) {
 			logger.debug("ActionsDAO is executing query " + query);
-
+			boolean pendingBatch = false;
 			for (GameEvent gameEvent : gameEvents) {
+				if (isSupportEvent(gameEvent.getEvent())) {
+					// Flush earlier events so their generated IDs retain input order.
+					if (pendingBatch) {
+						stmt.executeBatch();
+						stmt.clearBatch();
+						pendingBatch = false;
+					}
+					addGameEvent(transaction, gameEvent.getTimestamp(), gameEvent.getSource(),
+							gameEvent.getEvent(), gameEvent.getParams());
+					continue;
+				}
 				String[] params = gameEvent.getParams();
 				String firstParam = (params.length > 0 ? params[0] : "");
 				StringBuilder param = new StringBuilder();
@@ -120,9 +145,12 @@ public class GameEventDAO {
 				stmt.setString(4, (firstParam == null ? null : firstParam.substring(0, Math.min(127, firstParam.length()))));
 				stmt.setString(5, param2.substring(0, Math.min(255, param2.length())));
 				stmt.addBatch();
+				pendingBatch = true;
 			}
-			stmt.executeBatch();
-			stmt.close();
+			if (pendingBatch) {
+				stmt.executeBatch();
+			}
+		}
 	}
 
 	/**
