@@ -1,5 +1,5 @@
 /***************************************************************************
- *                   (C) Copyright 2003-2010 - Marauroa                    *
+ *                   (C) Copyright 2003-2026 - Marauroa                    *
  ***************************************************************************
  ***************************************************************************
  *                                                                         *
@@ -85,5 +85,14 @@ public class TimeoutConf {
 	 * one ip-address.
 	 */
 	public static final int PARALLEL_CONNECTION_LIMIT = 10;
+
+	/** Maximum size of an incoming network message, including its 4-byte size header. */
+	public static final int MAX_MESSAGE_SIZE = 10 * 1024 * 1024;
+
+	/**
+	 * Maximum nesting depth for serialized objects. This prevents malicious
+	 * messages from exhausting the stack through recursive deserialization.
+	 */
+	public static final int MAX_NESTING_DEPTH = 100;
 
 }

@@ -25,6 +25,7 @@ public class InputSerializer {
 	private final InputStream in;
 	private final int maxByteArrayElements;
 	private int protocolVersion = NetConst.NETWORK_PROTOCOL_VERSION;
+	private int nestingDepth;
 
 
 	/**
@@ -63,8 +64,17 @@ public class InputSerializer {
 	 *             if there is an IO error
 	 */
 	public Object readObject(Serializable obj) throws IOException {
-		obj.readObject(this);
-		return obj;
+		if (nestingDepth >= TimeoutConf.MAX_NESTING_DEPTH) {
+			throw new IOException("Maximum object nesting depth of "
+					+ TimeoutConf.MAX_NESTING_DEPTH + " exceeded.");
+		}
+		nestingDepth++;
+		try {
+			obj.readObject(this);
+			return obj;
+		} finally {
+			nestingDepth--;
+		}
 	}
 
 	/**
@@ -345,7 +355,7 @@ public class InputSerializer {
 	public String[] readStringArray() throws IOException {
 		int size = readInt();
 
-		if (size > TimeoutConf.MAX_ARRAY_ELEMENTS) {
+		if (size < 0 || size > TimeoutConf.MAX_ARRAY_ELEMENTS) {
 			throw new IOException("Illegal request of an array of " + String.valueOf(size) + " size");
 		}
 
@@ -368,7 +378,7 @@ public class InputSerializer {
 	public Object[] readObjectArray(Class<? extends marauroa.common.net.Serializable> clazz) throws IOException {
 		int size = readInt();
 
-		if (size > TimeoutConf.MAX_ARRAY_ELEMENTS) {
+		if (size < 0 || size > TimeoutConf.MAX_ARRAY_ELEMENTS) {
 			throw new IOException("Illegal request of an array of " + String.valueOf(size) + " size");
 		}
 

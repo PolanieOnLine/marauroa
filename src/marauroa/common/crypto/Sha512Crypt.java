@@ -2,9 +2,6 @@
    Sha512Crypt.java
 
    Created: 18 December 2007
-   Last Changed By: $Author: brummermann#his.de $
-   Version: $Revision: 1.2 $
-   Last Mod Date: $Date: 2011-11-17 17:05:27 $
 
    Java Port By: James Ratcliff, falazar@arlut.utexas.edu
 
@@ -45,6 +42,8 @@
 */
 
 package marauroa.common.crypto;
+
+import java.nio.charset.StandardCharsets;
 
 import java.io.UnsupportedEncodingException;
 import java.security.MessageDigest;
@@ -159,7 +158,7 @@ public final class Sha512Crypt
       }
     else
       {
-	java.util.Random randgen = new java.util.Random();
+	java.util.Random randgen = new java.security.SecureRandom();
 	StringBuffer saltBuf = new StringBuffer();
 
 	while (saltBuf.length() < 16)
@@ -366,7 +365,9 @@ public final class Sha512Crypt
     if (sha512CryptText.startsWith("$6$"))
       {
         String saltWithPrefix = sha512CryptText.substring(0, sha512CryptText.lastIndexOf("$"));
-        return sha512CryptText.equals(Sha512_crypt(plaintextPass, saltWithPrefix, 0));
+        String calculated = Sha512_crypt(plaintextPass, saltWithPrefix, 0);
+        return Hash.constantTimeEqualsRawNotNull(sha512CryptText.getBytes(StandardCharsets.US_ASCII),
+                calculated.getBytes(StandardCharsets.US_ASCII));
       }
     else
       {
