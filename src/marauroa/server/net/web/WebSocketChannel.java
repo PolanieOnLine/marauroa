@@ -1,5 +1,5 @@
 /***************************************************************************
- *                   (C) Copyright 2010-2023 - Marauroa                    *
+ *                   (C) Copyright 2010-2026 - Marauroa                    *
  ***************************************************************************
  ***************************************************************************
  *                                                                         *
@@ -31,6 +31,7 @@ import jakarta.websocket.server.ServerEndpoint;
 import marauroa.common.Configuration;
 import marauroa.common.Log4J;
 import marauroa.common.Logger;
+import marauroa.common.TimeoutConf;
 import marauroa.server.game.rp.DebugInterface;
 
 /**
@@ -52,45 +53,90 @@ public class WebSocketChannel {
 	@OnOpen
 	public void onOpen(Session session, EndpointConfig config) {
 		this.socketSession = session;
+		session.setMaxTextMessageBufferSize(TimeoutConf.MAX_MESSAGE_SIZE);
 
-		Map<String, List<String>> params = session.getRequestParameterMap();
-		if (!WebSocketRequestWrapper.SECRET.equals(params.get("secret").get(0))) {
-			logger.warn("Direct request to /wsinternal");
-			close();
-			return;
-		}
-		
-		address = new InetSocketAddress(params.get("address").get(0), 0);
-		useragent = params.get("useragent").get(0);
-		String origin = params.get("origin").get(0);
 		try {
-			String expectedOrigin = Configuration.getConfiguration().get("http_origin");
-			if (!validateOrigin(origin, expectedOrigin)) {
-				logger.warn("Expected origin " + expectedOrigin + " from client " + address + " but got " + origin);
+			Map<String, List<String>> params = session.getRequestParameterMap();
+			if (!WebSocketRequestWrapper.SECRET.equals(getFirstParameter(params, "secret"))) {
+				logger.warn("Direct request to /wsinternal");
 				close();
 				return;
 			}
-		} catch (IOException e) {
-			logger.error(e, e);
+
+			String addressString = getFirstParameter(params, "address");
+			if (addressString == null) {
+				logger.warn("WebSocket request without address");
+				close();
+				return;
+			}
+			address = new InetSocketAddress(addressString, 0);
+			if (address.isUnresolved() || (address.getAddress() == null)) {
+				logger.warn("WebSocket request with invalid address: " + addressString);
+				close();
+				return;
+			}
+			useragent = getFirstParameter(params, "useragent");
+			String origin = getFirstParameter(params, "origin");
+			try {
+				if (!validateOrigin(origin)) {
+					logger.warn("Origin " + origin + " from client " + address + " is not trusted. Define http_origin in server.ini");
+					close();
+					return;
+				}
+			} catch (IOException e) {
+				logger.error(e, e);
+				close();
+				return;
+			}
+			username = getFirstParameter(params, "marauroa_authenticated_username");
+			if (username == null) {
+				logger.debug("No username in request by " + address);
+			}
+			if (!webSocketServerManager.onConnect(this)) {
+				return;
+			}
+			logger.debug("Socket Connected: " + session);
+		} catch (RuntimeException e) {
+			logger.warn("Invalid WebSocket request", e);
 			close();
-			return;
 		}
-		username = params.get("marauroa_authenticated_usernam").get(0);
-		if (username == null) {
-			logger.debug("No username in request by" + address);
+	}
+
+	private String getFirstParameter(Map<String, List<String>> params, String name) {
+		List<String> values = params.get(name);
+		if ((values == null) || values.isEmpty()) {
+			return null;
 		}
-		webSocketServerManager.onConnect(this);
-		logger.debug("Socket Connected: " + session);
+		return values.get(0);
 	}
 
 
-	private boolean validateOrigin(String origin, String expectedOrigin) {
-		if (expectedOrigin == null) {
-			return true;
+	/**
+	 * Checks if the origin is valid. If the http_origin parameter is not set in the configuration, it will default to local
+	 * @param origin
+	 *
+	 * @return true, if the origin is valid, false otherwise
+	 * @throws IOException in case the configuration cannot be read
+	 */
+	private boolean validateOrigin(String origin) throws IOException {
+		if (origin == null || origin.isEmpty()) {
+			return false;
 		}
-		String[] expectedOrigins = expectedOrigin.split(",");
-		for (String exp : expectedOrigins) {
-			if (exp.equals(origin)) {
+		Configuration conf = Configuration.getConfiguration();
+		String expectedOrigin = conf.get("http_origin");
+		if (expectedOrigin == null) {
+			if ("https://polanieonline.eu".equals(origin) || "https://www.polanieonline.eu".equals(origin)) {
+				return true;
+			}
+			expectedOrigin = "http://localhost,https://localhost,http://127.0.0.1,https://127.0.0.1,"
+					+ "http://[::1],https://[::1]";
+			String port = conf.get("http_port");
+			if (port != null && origin.endsWith(":" + port)) {
+				origin = origin.substring(0, origin.lastIndexOf(':'));
+			}
+		}
+		for (String allowed : expectedOrigin.split(",")) {
+			if (allowed.trim().equals(origin)) {
 				return true;
 			}
 		}
