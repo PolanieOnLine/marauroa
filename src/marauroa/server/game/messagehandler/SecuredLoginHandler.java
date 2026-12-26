@@ -1,5 +1,5 @@
 /***************************************************************************
- *                   (C) Copyright 2003-2020 - Marauroa                    *
+ *                   (C) Copyright 2003-2026 - Marauroa                    *
  ***************************************************************************
  ***************************************************************************
  *                                                                         *
@@ -86,15 +86,28 @@ class SecuredLoginHandler extends MessageHandler implements DelayedEventHandler 
 				return;
 			}
 
-			SecuredLoginInfo info = fillLoginInfo(msg, entry);
-
-			if (info.isUsingSecureChannel() && Hash.compare(Hash.hash(info.clientNonce), info.clientNonceHash) != 0) {
-				logger.warn("Different hashs for client Nonce");
+			if (!entry.startLogin()) {
+				logger.warn("Client(" + msg.getAddress() + ") already has a login in progress, ignoring message: " + msg);
 				return;
 			}
 
-			authMan.verify(info, this, entry.clientid,
-					msg.getChannel(), msg.getProtocolVersion());
+			boolean loginQueued = false;
+			try {
+				SecuredLoginInfo info = fillLoginInfo(msg, entry);
+
+				if (info.isUsingSecureChannel() && !Hash.constantTimeEqualsRawNotNull(Hash.hash(info.clientNonce), info.clientNonceHash)) {
+					logger.warn("Different hashs for client Nonce");
+					return;
+				}
+
+				authMan.verify(info, this, entry.clientid,
+						msg.getChannel(), msg.getProtocolVersion());
+				loginQueued = true;
+			} finally {
+				if (!loginQueued) {
+					entry.finishLogin();
+				}
+			}
 	}
 
 	private void completeLogin(Channel channel, int clientid, int protocolVersion, SecuredLoginInfo info, List<String> previousLogins) {
@@ -252,9 +265,19 @@ class SecuredLoginHandler extends MessageHandler implements DelayedEventHandler 
 
 
 	public void handleDelayedEvent(RPServerManager rpMan, Object data) {
+		LoginCommand command = (LoginCommand) data;
 		try {
-			LoginCommand command = (LoginCommand) data;
 			SecuredLoginInfo info = command.getInfo();
+
+			if (command.getException() != null) {
+				logger.error("Login verification failed with an exception for player " + info.username, command.getException());
+				MessageS2CLoginNACK msgLoginNACK = new MessageS2CLoginNACK(command.getChannel(),
+				        MessageS2CLoginNACK.Reasons.USERNAME_WRONG);
+				msgLoginNACK.setProtocolVersion(command.getProtocolVersion());
+				netMan.sendMessage(msgLoginNACK);
+				netMan.disconnectClient(command.getChannel());
+				return;
+			}
 
 			/*
 			 * We check that player didn't failed too many time the login, if it
@@ -299,7 +322,7 @@ class SecuredLoginHandler extends MessageHandler implements DelayedEventHandler 
 
 				msgLoginNACK.setProtocolVersion(command.getProtocolVersion());
 				netMan.sendMessage(msgLoginNACK);
-				playerContainer.remove(command.getClientid());
+				netMan.disconnectClient(command.getChannel());
 				return;
 			}
 
@@ -343,14 +366,33 @@ class SecuredLoginHandler extends MessageHandler implements DelayedEventHandler 
 				}
 			}
 
+			if (!command.isSuccessful()) {
+				logger.error("Login verification for player " + info.username + " did not complete successfully");
+				MessageS2CLoginNACK msgLoginNACK = new MessageS2CLoginNACK(command.getChannel(),
+				        MessageS2CLoginNACK.Reasons.USERNAME_WRONG);
+				msgLoginNACK.setProtocolVersion(command.getProtocolVersion());
+				netMan.sendMessage(msgLoginNACK);
+				netMan.disconnectClient(command.getChannel());
+				return;
+			}
+
 			/* Obtain previous logins attemps */
 			List<String> previousLogins = command.getPreviousLogins();
 
 			completeLogin(command.getChannel(), command.getClientid(), command.getProtocolVersion(), info, previousLogins);
 		} catch (IOException e) {
 			logger.error("error while processing SecuredLoginEvent: " + data, e);
+			netMan.disconnectClient(command.getChannel());
 		} catch (RuntimeException e) {
 			logger.error("error while processing SecuredLoginEvent: " + data, e);
+			netMan.disconnectClient(command.getChannel());
+		} finally {
+			if (data instanceof LoginCommand) {
+				PlayerEntry entry = playerContainer.get(((LoginCommand) data).getClientid());
+				if (entry != null) {
+					entry.finishLogin();
+				}
+			}
 		}
 	}
 }
