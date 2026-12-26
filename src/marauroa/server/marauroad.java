@@ -155,7 +155,7 @@ public class marauroad extends Thread {
 	private static final Logger logger = Log4J.getLogger(marauroad.class);
 
 	/** Which marauroa version are we running */
-	private static final String VERSION = "3.9.8";
+	private static final String VERSION = "3.9.9";
 
 	/** Marauroa is a singleton. */
 	private static marauroad marauroa;
