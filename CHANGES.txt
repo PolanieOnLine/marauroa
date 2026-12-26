@@ -1,6 +1,26 @@
 Changelog
 ---------
 
+3.9.9
+- rejected oversized messages, negative collection sizes and excessive object nesting
+- restricted incoming messages to the types the server accepts from clients
+- rejected concurrent login attempts on the same connection and failed closed on database errors
+- released player locks when character selection fails
+- checked WebSocket origins, enforced connection and traffic limits, and applied IP bans before login
+- fixed IPv6 address masks and synchronized ban checks
+- used secure random values for salts and tokens and constant-time credential comparisons
+- corrected SQL queries for failed logins, linked accounts, game events and zone data
+
+PolanieOnLine changes
+- retained case-sensitive verification of SHA-512 password hashes
+- allowed the PolanieOnLine website and local development origins by default
+- preserved full support messages in the game event log
+- allowed characters with large saved UI events to load within the separate storage limit
+- added a return to character selection without disconnecting from the server
+- added player-specific zone perceptions, instanced zones and resource reloading
+- scheduled world tasks with zone lifecycle support
+- added diagnostics for slow turns, zone costs, perceptions, transfers, instances, world tasks and resource reloads
+
 3.9.8
 - migrated from Jetty to Tomcat
 - fixed TCP client shutdown and retained reporting of unexpected disconnections
